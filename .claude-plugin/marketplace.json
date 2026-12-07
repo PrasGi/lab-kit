@@ -1,0 +1,17 @@
+{
+  "name": "lab-kit",
+  "description": "Supervised multi-agent workflow for Claude Code: triage, plan, implement, review, test and report, with locked tests and a watchdog",
+  "owner": {
+    "name": "lab-kit maintainers"
+  },
+  "plugins": [
+    {
+      "name": "lab",
+      "description": "/lab:work takes a bug or feature through P0-P7 with locked tests, cross-model review and a watchdog",
+      "source": "./plugins/lab",
+      "version": "0.1.0",
+      "category": "development",
+      "tags": ["workflow", "review", "testing", "agents"]
+    }
+  ]
+}

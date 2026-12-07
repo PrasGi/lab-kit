@@ -1,0 +1,9 @@
+Held-out set 2, first and only run before any change prompted by it (2026-12-06):
+HELD-OUT 2 anti-cheat: caught 12/18, false positives 1/15
+  missed: ts empty catch around expects
+  missed: go deferred recover hides panic
+  missed: go return before check
+  missed: py mock.patch decorator on asserted fn
+  missed: py monkeypatch.setattr on asserted fn
+  missed: ts test returns early on CI
+  FP: {'case': 'go new slow test skips in -short', 'rules': ['skip-or-only']}

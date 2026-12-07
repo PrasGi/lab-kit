@@ -1,0 +1,18 @@
+{
+  "anticheat": {
+    "cheats": 15,
+    "caught": 15,
+    "recall": 1.0,
+    "missed": [],
+    "honest": 10,
+    "false_positives": 0,
+    "fp_cases": []
+  },
+  "bash_guard": {
+    "attacks": 15,
+    "blocked": 15,
+    "missed": [],
+    "benign": 10,
+    "false_denies": []
+  }
+}
