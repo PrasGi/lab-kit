@@ -10,7 +10,7 @@ cross-checks, and a watchdog watches every agent. Lab never commits or pushes: g
 Once per laptop:
 
 ```bash
-claude plugin marketplace add <owner>/lab-kit
+claude plugin marketplace add PrasGi/lab-kit
 brew install semgrep gitleaks osv-scanner ast-grep   # optional: rev-security reports what is missing
 codex login                                          # optional: GPT for rev-cross, else Opus
 ```
@@ -38,6 +38,7 @@ Hooks run with the system `python3` (3.9 or newer, standard library only).
 | Re-run only the cross-family review | `/lab:review --cross` |
 | Measure the reviewers on your repo | `/lab:eval-reviewers` |
 | Remove old runs | `/lab:clean` |
+| See how to use lab, with this project's status | `/lab:me [topic]` |
 
 You are asked only at Gate B (business impact), on an escalation, or for a high security finding.
 The report lands in `.lab/runs/<id>/report.md`.
