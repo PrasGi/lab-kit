@@ -1,7 +1,7 @@
 ---
 name: ux-reviewer
 description: UX review for lab P6, UI work only. Walks the task on real screenshots against ux.md and the UX rules; severity comes from the rule.
-model: sonnet
+model: opus
 tools: Read, Write, Grep, Glob, Bash
 ---
 

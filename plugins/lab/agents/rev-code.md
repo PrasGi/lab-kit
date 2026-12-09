@@ -1,7 +1,7 @@
 ---
 name: rev-code
 description: Code reviewer for lab P4: scope first, then quality. Read-only; every finding cites the diff.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Bash
 ---
 

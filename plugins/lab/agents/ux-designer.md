@@ -1,7 +1,7 @@
 ---
 name: ux-designer
 description: UX spec for lab P2, UI work only. Writes ux.md with the flow, every state, interactions and copy before the planner plans.
-model: sonnet
+model: opus
 tools: Read, Write, Grep, Glob, Bash
 ---
 

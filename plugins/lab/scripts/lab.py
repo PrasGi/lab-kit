@@ -77,6 +77,7 @@ def cmd_doctor(a: argparse.Namespace, root: Path) -> int:
     tools = {t: bool(shutil.which(t)) for t in ("git", "semgrep", "gitleaks", "osv-scanner", "ast-grep", "codex", "orca", "openspec", "npx")}
     probe = crossreview.default_probe()
     rungs = crossreview.choose_rungs(list(cfg["cross_review"]["order"]), probe)  # type: ignore[index]
+    gpt_model, gpt_source = crossreview.resolve_model(cfg["cross_review"].get("model"))  # type: ignore[union-attr]
     in_git = _git(root, "rev-parse", "--is-inside-work-tree").stdout.strip() == "true"
     warnings: List[str] = []
     if not in_git:
@@ -87,6 +88,7 @@ def cmd_doctor(a: argparse.Namespace, root: Path) -> int:
         if not tools[t]:
             warnings.append(f"{t} not installed: rev-security will report that scan as not run")
     return out({"root": str(root), "git": in_git, "tools": tools, "cross_review": rungs, "warnings": warnings,
+                "gpt_model": gpt_model, "gpt_model_source": gpt_source,
                 "python": sys.version.split()[0]})
 
 
@@ -222,7 +224,8 @@ def cmd_cross(a: argparse.Namespace, root: Path) -> int:
     rp = need_run(root, a.run)
     prompt = Path(a.prompt_file).read_text(encoding="utf-8")
     plan = crossreview.choose_rungs(list(cfg["order"]), crossreview.default_probe())  # type: ignore[index]
-    log = {"skipped": plan["skipped"], "tried": []}
+    model, source = crossreview.resolve_model(cfg.get("model"))  # type: ignore[arg-type]
+    log = {"skipped": plan["skipped"], "tried": [], "model": model, "model_source": source}
     out_dir = rp / "results" / "rev-cross"
     for rung in plan["try"]:  # type: ignore[union-attr]
         if rung == "opus":
@@ -230,7 +233,7 @@ def cmd_cross(a: argparse.Namespace, root: Path) -> int:
             log["note"] = "spawn the rev-cross agent (Opus, fresh context) with the same brief"
             break
         fn = crossreview.run_orca if rung == "orca" else crossreview.run_codex
-        res = fn(root, prompt, out_dir, cfg.get("model"), int(cfg.get("timeout_seconds", 900)))  # type: ignore[union-attr]
+        res = fn(root, prompt, out_dir, model, int(cfg.get("timeout_seconds", 900)))  # type: ignore[union-attr]
         log["tried"].append({"rung": rung, "ok": res.ok, "why": res.why})
         if res.ok:
             (out_dir / "findings.json").write_text(json.dumps(res.findings, indent=2), encoding="utf-8")

@@ -41,7 +41,7 @@ DEFAULT_CONFIG: JSONDict = {
     },
     "lanes": {"suggest_prd": {"areas": 2, "files": 10, "waves": 2, "open_questions": 3}},
     "review": {"fix_loops": 2, "fresh_implementer": True},
-    "cross_review": {"order": ["orca", "codex", "opus"], "model": None, "timeout_seconds": 900},
+    "cross_review": {"order": ["orca", "codex", "opus"], "model": "latest-sol", "timeout_seconds": 900},
     "watchdog": {
         "silent_minutes": {"default": 10, "test-runner": 20, "ui-validator": 20},
         "repeat_limit": 5,

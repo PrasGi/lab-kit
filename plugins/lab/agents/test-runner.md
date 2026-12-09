@@ -1,7 +1,7 @@
 ---
 name: test-runner
 description: Test runner for lab P5. The only agent that may mark a task passing.
-model: haiku
+model: sonnet
 tools: Bash, Read
 ---
 

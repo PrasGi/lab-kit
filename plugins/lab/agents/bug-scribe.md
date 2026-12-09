@@ -1,7 +1,7 @@
 ---
 name: bug-scribe
 description: Writes lab P7 incidents: every bug fixed or found in this run, for project memory. Never fixes anything.
-model: haiku
+model: sonnet
 tools: Read, Write, Grep, Glob
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implementer for lab P3. Edits only the files its task owns to meet the acceptance criteria.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

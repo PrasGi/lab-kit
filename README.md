@@ -46,6 +46,17 @@ Hooks run with the system `python3` (3.9 or newer, standard library only).
 You are asked only at Gate B (business impact), on an escalation, or for a high security finding.
 The report lands in `.lab/runs/<id>/report.md`.
 
+## Models
+
+Claude agents use the aliases `opus` and `sonnet`, so they follow the newest Opus and Sonnet your Claude
+Code offers (unless `ANTHROPIC_DEFAULT_OPUS_MODEL` or `ANTHROPIC_DEFAULT_SONNET_MODEL` pins them).
+Opus does the thinking and the real work: impact-analyst, planner, judge, diagnostician, curator,
+reproducer, test-author, implementer, rev-code, rev-security, rev-ui-code, the rev-cross fallback,
+ui-validator, ux-designer, ux-reviewer. Sonnet does the simple, mechanical jobs: explorer, baseline-tests, ds-scanner, test-runner,
+bug-scribe, ux-scanner. rev-cross runs on GPT: `cross_review.model: latest-sol` (the default) picks the
+highest `gpt-<version>-sol` in Codex's model list (`~/.codex/models_cache.json`) at every run; set a model
+id to pin one. `lab.py doctor` shows which model it resolves to.
+
 ## Project memory and UX
 
 **Memory.** After every run, bug-scribe logs each bug fixed or found, and your corrections, as incidents

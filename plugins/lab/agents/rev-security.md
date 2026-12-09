@@ -1,7 +1,7 @@
 ---
 name: rev-security
 description: Security reviewer for lab P4: scanners, triage by data flow, then the bugs scanners miss. Read-only.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Bash
 ---
 

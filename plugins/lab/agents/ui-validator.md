@@ -1,7 +1,7 @@
 ---
 name: ui-validator
 description: UI and behavior validator for lab P6, with Playwright MCP and DB MCP read-only.
-model: sonnet
+model: opus
 tools: Read, Bash
 ---
 

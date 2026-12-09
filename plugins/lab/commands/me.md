@@ -1,5 +1,5 @@
 ---
-description: Overview of how to use lab, with this project's setup status (topic: work, prd, guards, review, memory, ux, config)
+description: Overview of how to use lab, with this project's setup status (topic: work, prd, guards, review, models, memory, ux, config)
 argument-hint: "[topic]"
 ---
 
@@ -61,6 +61,10 @@ its own files. Only the main session moves the run; no agent can commit, push or
 **review: findings.** Reviewers must quote the diff; findings without a matching quote are dropped.
 Blockers go back to a fresh implementer at most twice, then to you. `/lab:review --cross` reruns only the
 cross-family reviewer (codex if logged in, else Opus).
+
+**models.** Claude agents use the `opus` and `sonnet` aliases, so they follow the newest versions: Opus for
+planning, implementing, reviewing and UI checks; Sonnet for mapping code, running tests and logging.
+rev-cross uses the newest GPT `sol` model Codex knows (`cross_review.model: latest-sol`); `doctor` shows it.
 
 **memory: lab learns per project.** After every run bug-scribe logs each bug fixed or found, and your
 corrections, as incidents in `.lab/memory/` (local, never loaded whole). About every 10 incidents, or on

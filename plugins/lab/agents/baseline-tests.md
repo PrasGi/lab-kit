@@ -1,7 +1,7 @@
 ---
 name: baseline-tests
 description: Runs the related tests and typecheck before any change, so later failures can be told apart from old ones.
-model: haiku
+model: sonnet
 tools: Bash, Read
 ---
 

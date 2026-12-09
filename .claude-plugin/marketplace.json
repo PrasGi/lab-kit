@@ -9,7 +9,7 @@
       "name": "lab",
       "description": "/lab:work takes a bug or feature through P0-P7 with locked tests, cross-model review and a watchdog",
       "source": "./plugins/lab",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "development",
       "tags": ["workflow", "review", "testing", "agents"]
     }

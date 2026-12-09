@@ -1,7 +1,7 @@
 ---
 name: reproducer
 description: Bug reproducer for lab P1. Writes a failing test that shows the bug before any fix.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Bash, Write
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: test-author
 description: Writes acceptance tests and held-out tests for lab P2, before any code exists. Never writes the implementation.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Write, Bash
 ---
 

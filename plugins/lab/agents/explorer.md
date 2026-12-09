@@ -1,7 +1,7 @@
 ---
 name: explorer
 description: Read-only code mapper for lab P1. Maps the files, entry points and call paths that a change touches.
-model: haiku
+model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
 

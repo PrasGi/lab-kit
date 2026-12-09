@@ -60,7 +60,7 @@ Spawn rev-code, rev-security, rev-ui-code (UI only) in one message, and in the s
 `LAB cross-review <brief>` for rev-cross. If its JSON says `"ran": "opus"`, spawn the rev-cross agent
 with the same brief. Then `LAB merge-findings .lab/runs/<id>/results`.
 - Blockers → `LAB run loop`. If `escalate` is false: send the blockers to a fresh implementer, then
-  re-review. If true: one fresh implementer on Opus may try once (when `review.fresh_implementer`), then
+  re-review. If true: one fresh implementer with a clean context may try once (when `review.fresh_implementer`), then
   the user decides. Never a third loop.
 - High security findings go to the user before the report.
 Then `LAB run phase P5`.

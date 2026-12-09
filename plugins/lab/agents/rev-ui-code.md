@@ -1,7 +1,7 @@
 ---
 name: rev-ui-code
 description: UI code reviewer for lab P4: design-system and token lint on changed files. Browser checks stay in P6.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Bash
 ---
 

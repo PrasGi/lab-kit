@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .common import JSONDict, lab_home
 
@@ -25,6 +26,47 @@ LIMIT_RE = re.compile(
     re.I,
 )
 RESET_RE = re.compile(r"try again (?:in|after)\s+(\d+)\s*(second|minute|hour)s?", re.I)
+
+
+LATEST_PREFIX = "latest-"
+
+
+def codex_models_cache() -> Path:
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "models_cache.json"
+
+
+def _version(text: str) -> Tuple[int, ...]:
+    return tuple(int(n) for n in text.split("."))
+
+
+def resolve_model(setting: Optional[str], cache: Optional[Path] = None) -> Tuple[Optional[str], str]:
+    """Turn `cross_review.model` into the model id to pass, and say where it came from.
+
+    `latest-<tier>` (default `latest-sol`) picks the highest `gpt-<version>-<tier>`
+    in Codex's own model list, so a new GPT release is used without editing config.
+    An explicit id is passed as is; none, or no list on disk, leaves Codex's default.
+    """
+    if not setting:
+        return None, "Codex default (cross_review.model is empty)"
+    if not setting.startswith(LATEST_PREFIX):
+        return setting, "pinned in lab.config.yaml"
+    tier = setting[len(LATEST_PREFIX):]
+    path = cache or codex_models_cache()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, f"Codex default ({path.name} not readable, so {setting} could not be resolved)"
+    items = data.get("models", data) if isinstance(data, dict) else data
+    pattern = re.compile(rf"^gpt-(\d+(?:\.\d+)*)-{re.escape(tier)}$")
+    found: List[Tuple[Tuple[int, ...], str]] = []
+    for item in items if isinstance(items, list) else []:
+        slug = str(item.get("slug") or item.get("id") or "") if isinstance(item, dict) else str(item)
+        m = pattern.match(slug)
+        if m:
+            found.append((_version(m.group(1)), slug))
+    if not found:
+        return None, f"Codex default (no gpt-*-{tier} model in {path.name})"
+    return max(found)[1], f"{setting} from Codex's model list"
 
 
 @dataclass
