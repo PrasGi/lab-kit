@@ -32,7 +32,7 @@ from lablib.common import (  # noqa: E402
     runs_dir,
     save_state,
 )
-from lablib.runtime import acquire_slot, release_slot, restore, snapshot, watchdog  # noqa: E402
+from lablib.runtime import acquire_slot, release_slot, release_slots_of, restore, snapshot, watchdog  # noqa: E402
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -112,7 +112,23 @@ def cmd_run(a: argparse.Namespace, root: Path) -> int:
         for t in tasks:
             t.setdefault("status", "pending")
             t.setdefault("wave", 1)
+        if a.append:
+            known = {str(t["id"]) for t in st.get("tasks", [])}
+            dup = sorted(str(t["id"]) for t in tasks if str(t["id"]) in known)
+            if dup:
+                raise LabError(f"tasks already exist: {', '.join(dup)}; --append adds new ids only")
+            tasks = list(st.get("tasks", [])) + tasks
         st["tasks"] = tasks
+    elif a.action == "reopen":
+        if not a.reason:
+            raise LabError("run reopen needs --reason: the user's correction, in their words")
+        st["phase"] = "P2"
+        st["loops"] = 0
+        st.setdefault("events", []).append({"ts": time.time(), "phase": "P2", "reopen": a.reason})
+    elif a.action == "claim":
+        if not any(str(t["id"]) == a.value for t in st.get("tasks", [])):
+            raise LabError(f"no task {a.value}")
+        return out({"claimed": a.value, "note": "the hook binds your agent to this task"})
     elif a.action == "task":
         tid, status = a.value, a.status
         allowed = {"pending", "in_progress", "implemented", "failed", "blocked", "escalated"}
@@ -232,7 +248,10 @@ def cmd_next(a: argparse.Namespace, root: Path) -> int:
     st = load_state(rp)
     cfg = load_config(root)
     free = a.free_heavy if a.free_heavy is not None else int(cfg["slots"]["heavy"])  # type: ignore[index]
-    return out(schedule.ready(st.get("tasks", []), free, a.max_parallel))
+    res = schedule.ready(st.get("tasks", []), free, a.max_parallel)
+    if res.get("done") and st.get("phase") == "P3":
+        res["reason"] = "every task is implemented: run `run phase P4` and spawn the reviewers"
+    return out(res)
 
 
 def cmd_slot(a: argparse.Namespace, root: Path) -> int:
@@ -241,7 +260,11 @@ def cmd_slot(a: argparse.Namespace, root: Path) -> int:
         ttl = int(load_config(root)["slots"].get("ttl_minutes", 90)) * 60  # type: ignore[union-attr]
         name = acquire_slot(a.owner or "lab", slots, ttl_seconds=ttl)
         return out({"slot": name}, 0 if name else 3)
-    return out({"released": release_slot(a.name)})
+    if a.name:
+        return out({"released": release_slot(a.name)})
+    if a.owner:
+        return out({"released": release_slots_of(a.owner)})
+    raise LabError("slot release needs --name <lock name> or --owner <the owner used at acquire>")
 
 
 def cmd_watchdog(a: argparse.Namespace, root: Path) -> int:
@@ -385,7 +408,9 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("init-dir")
     sub.add_parser("doctor")
     r = sub.add_parser("run")
-    r.add_argument("action", choices=["new", "status", "phase", "tasks", "task", "loop"])
+    r.add_argument("action", choices=["new", "status", "phase", "tasks", "task", "loop", "reopen", "claim"])
+    r.add_argument("--append", action="store_true", help="tasks: add new tasks, keep the existing ones")
+    r.add_argument("--reason", help="reopen: the user's correction that reopens the run")
     r.add_argument("value", nargs="?")
     r.add_argument("--kind")
     r.add_argument("--title")

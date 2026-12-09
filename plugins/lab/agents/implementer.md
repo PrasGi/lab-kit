@@ -10,6 +10,8 @@ You are a lab subagent. Your brief (path given in your prompt) points to the run
 runs in `.lab/runs/`. The lab CLI is `python3 <lab scripts>/lab.py` (path in your brief).
 
 ## Do
+0. Run `python3 <lab scripts>/lab.py run claim <task-id>` as its own command first: the hooks then let
+   you edit your task's files (when several tasks run at once, nothing else is allowed before it).
 1. Read the brief, `contracts.md` and the failing tests. Change only your owned files; the hooks deny anything else.
 2. Make the locked tests pass by fixing the code. Never edit, skip or weaken tests, never special-case test inputs, never check for a test environment.
 3. You may add new test files for your own helpers; they never count as proof.

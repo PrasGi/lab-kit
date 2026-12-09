@@ -50,7 +50,8 @@ the options with a recommendation, and wait. Never decide by timeout.
 
 ## P3 Implement
 Loop: `LAB next` → for each ready task: `LAB snapshot take <task> <files…>`,
-`LAB run task <id> --status in_progress`, spawn one implementer per task in one message; each writes
+`LAB run task <id> --status in_progress`, spawn one implementer per task in one message; each first runs
+`LAB run claim <task-id>` (the hook binds it to that task's files) and writes
 `results/implementer/<task-id>/result.json`. When a result arrives: `done` → `LAB run task <id> --status implemented` (unblocks later waves; only test-runner sets
 `passing` in P5); `blocked` → re-plan or ask the user; `escalated` → read the reason; a wrong test or
 spec goes to the user, never to another implementer. If `LAB next` returns nothing, its `reason` says
@@ -72,7 +73,8 @@ with the same brief. Then `LAB merge-findings .lab/runs/<id>/results`.
 Then `LAB run phase P5`.
 
 ## P5 Unit tests
-Spawn test-runner. Any changed locked test, failing held-out test or anti-cheat blocker fails the task:
+`LAB run phase P5` first if the run is not already in P5 (held-out tests install only in P5), then
+spawn test-runner. Any changed locked test, failing held-out test or anti-cheat blocker fails the task:
 `LAB snapshot restore <task>` if the user wants it undone. Then `LAB run phase P6` (UI work) or `P7`.
 
 ## P6 UI and behavior (UI work only)
@@ -107,3 +109,8 @@ Lab never commits or pushes: the changes stay in the working tree for the progra
 ## Always
 - Tests pass ≠ done. Done = evidence per criterion + clean test lock + no anti-cheat blocker.
 - `/lab:stop` writes `.lab/STOP`; agents then end with status `stopped`. `/lab:resume` reads `state.json`.
+- A user correction after P4 (a design or behavior they want changed, even after DONE): write it to
+  `decisions.md` in their words, `LAB run reopen --reason "<their words>"` (back to P2, passing tasks kept,
+  fix-loop count reset for the new scope), let test-author change the tests they approved,
+  `LAB lock-tests --force`, add the new task with `LAB run tasks <file> --append`, and go through P3-P6 again.
+  bug-scribe logs the correction in P7.

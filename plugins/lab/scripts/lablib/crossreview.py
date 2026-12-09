@@ -235,6 +235,8 @@ def _parse_findings(text: str) -> Optional[List[JSONDict]]:
 def run_codex(root: Path, prompt: str, out_dir: Path, model: Optional[str], timeout: int,
               runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> RungResult:
     out_dir.mkdir(parents=True, exist_ok=True)
+    written = out_dir / "findings.json"
+    written.unlink(missing_ok=True)  # never pick up a previous loop's findings
     last = out_dir / "codex-last.txt"
     cmd = ["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "-C", str(root), "-o", str(last)]
     if model:
@@ -253,6 +255,9 @@ def run_codex(root: Path, prompt: str, out_dir: Path, model: Optional[str], time
         return RungResult("codex", False, "reviewer changed the working tree; result discarded")
     text = last.read_text(encoding="utf-8") if last.exists() else (proc.stdout or "")
     findings = _parse_findings(text) if proc.returncode == 0 else None
+    if findings is None and proc.returncode == 0 and written.exists():
+        # The reviewer followed the brief and wrote findings.json itself, then ended with a summary.
+        findings = _parse_findings(written.read_text(encoding="utf-8"))
     if findings is None:
         # Only a run that produced no findings can be a limit; a finding that mentions
         # "429" or "rate limit" is review content, not a quota error.

@@ -29,6 +29,7 @@ from .common import (
     phase_at_least,
     rel_to_root,
     run_dir,
+    save_state,
 )
 from . import dbguard
 from .testlock import CONFIG_PATTERNS
@@ -205,6 +206,8 @@ def _lab_write_allowed(rel: str, ctx: Ctx) -> bool:
         base = f".lab/runs/{canon(cur, ctx.root)}/"
         if rel.startswith(base + f"results/{agent}/") or rel.startswith(base + "evidence/"):
             return True
+        if rel == base + "contracts.md" and agent == "planner":
+            return True
         if rel.startswith(base + "heldout/") and agent == "test-author" and not ctx.locked_active:
             return True
     if rel.startswith(".lab/epics/") and agent in ("planner", "explorer", "impact-analyst"):
@@ -263,7 +266,7 @@ SEGMENT_SPLIT = re.compile(r"\n|;|&&|\|\||(?<!>)\|(?!\|)")
 REDIRECT_TARGET = re.compile(r"(?:^|[^0-9&<>])(?:&>|[0-9]?>{1,2})\|?\s*([^\s;&|<>]+)")
 INPLACE = re.compile(r"\b(sed|perl|ruby|gsed)\b[^\n]*?\s-[a-zA-Z.]*i|\s--in-place\b")
 SCRIPT_WRITE = re.compile(
-    r"\bopen\([^)]*['\"][wax][+bt]*['\"]|\bopen\([^)]*,\s*['\"]r\+|"
+    r"\bopen\([^\n]*?,\s*(?:mode\s*=\s*)?['\"][wax][+bt]*['\"]|\bopen\([^\n]*?,\s*(?:mode\s*=\s*)?['\"]r\+|"
     r"\b(write_text|write_bytes|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rmSync|"
     r"rmtree|rename|renameSync|copyFile|copyFileSync|truncate|os\.remove|shutil\.\w+)\s*\("
 )
@@ -280,9 +283,13 @@ def _tokens(text: str) -> List[str]:
 def _path_candidates(text: str) -> List[str]:
     out: List[str] = []
     for tok in _tokens(text):
-        for part in re.split(r"[;&|<>()=]+", tok.strip("'\"")):
-            if part and not part.startswith("-"):
-                out.append(part)
+        for chunk in re.split(r"[;&|<>=]+", tok.strip("'\"")):
+            # a parenthesis inside a path ("app/(dashboard)/x") is part of the path; elsewhere
+            # ("open('x'", "$(cmd", "(cd") it separates code from the path
+            for part in re.split(r"(?<!/)\(|\)(?!/)", chunk):
+                part = part.strip("'\"")
+                if part and not part.startswith("-"):
+                    out.append(part)
     out.extend(re.findall(r"['\"]([^'\"\s]+\.[A-Za-z0-9]+)['\"]", text))
     return out
 
@@ -333,6 +340,7 @@ LAB_CONTROL = re.compile(
     r"\blab\.py\b[^\n;&|]*?\s(lock-tests|flag|clean|run\s+(new|phase|tasks|loop)|memory\s+(ingest|apply)|db\s+(allow-write|revoke))\b"
 )
 LAB_PASSING = re.compile(r"\blab\.py\b[^\n;&|]*--status\s+passing|--by\s+test-runner")
+LAB_CLAIM = re.compile(r"^\s*(?:\S*/)?python3?\s+\S*lab\.py\s+run\s+claim\s+([\w.-]+)\s*$")
 LAB_HELDOUT = re.compile(r"\blab\.py\b[^\n;&|]*\sheldout\s+(install|remove)\b")
 LAB_RESTORE = re.compile(r"\blab\.py\b[^\n;&|]*\ssnapshot\s+restore\b")
 
@@ -378,6 +386,9 @@ def check_bash(tin: JSONDict, ctx: Ctx) -> Decision:
                     "lab bash guard: lab never commits, pushes, rewrites history or deletes broadly. "
                     "Leave git to the programmer. Blocked: " + pat.pattern,
                 )
+    claim = LAB_CLAIM.search(command) if ctx.lab_agent else None
+    if claim:
+        return claim_task(claim.group(1), ctx)
     if ctx.lab_agent and LAB_HELDOUT.search(command):
         alone = not re.search(r"[;&|`]|\$\(|\n", command.strip())
         phase = str((ctx.state or {}).get("phase"))
@@ -489,16 +500,56 @@ def check_read(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
     return check_paths_readable(paths, ctx)
 
 
+CLAIM_FIRST = Decision(
+    False,
+    "lab ownership guard: more than one task is in progress, so claim yours first: run "
+    "`python3 <lab scripts>/lab.py run claim <task-id>` as its own command (the task id is in your brief).",
+)
+
+
+def _active_tasks(ctx: Ctx) -> List[JSONDict]:
+    return [t for t in (ctx.state or {}).get("tasks", []) if t.get("status") == "in_progress"]
+
+
+def _must_claim(ctx: Ctx) -> bool:
+    """An implementer that has not claimed a task while several run would see every task's files."""
+    st = ctx.state
+    if not st or st.get("phase") not in ("P3", "P4") or ctx.agent != "implementer":
+        return False
+    active = _active_tasks(ctx)
+    mine = [t for t in active if ctx.agent_id and t.get("agent_id") == ctx.agent_id]
+    return len(active) > 1 and not mine
+
+
 def _owned(ctx: Ctx) -> Optional[List[str]]:
     """Files the calling implementer may change, or None when ownership does not apply."""
     st = ctx.state
     if not st or st.get("phase") not in ("P3", "P4") or ctx.agent not in (None, "implementer"):
         return None
-    active = [t for t in st.get("tasks", []) if t.get("status") == "in_progress"]
+    active = _active_tasks(ctx)
     if not active:
         return None
     mine = [t for t in active if ctx.agent_id and t.get("agent_id") == ctx.agent_id]
     return [canon(str(f), ctx.root) for t in (mine or active) for f in t.get("files", [])]
+
+
+def claim_task(task_id: str, ctx: Ctx) -> Decision:
+    """`lab.py run claim <id>` by an implementer: bind its agent id to that in-progress task."""
+    if ctx.agent != "implementer" or not ctx.agent_id or not ctx.run_path or not ctx.state:
+        return ALLOW
+    st = load_state(ctx.run_path)
+    for t in st.get("tasks", []):
+        if str(t.get("id")) != task_id:
+            continue
+        owner = t.get("agent_id")
+        if owner and owner != ctx.agent_id:
+            return Decision(False, f"lab ownership guard: task {task_id} is already claimed by another implementer.")
+        if t.get("status") != "in_progress":
+            return Decision(False, f"lab ownership guard: task {task_id} is not in progress; check the id in your brief.")
+        t["agent_id"] = ctx.agent_id
+        save_state(ctx.run_path, st)
+        return ALLOW
+    return ALLOW
 
 
 def _owned_ok(rel: str, owned: List[str], ctx: Ctx) -> bool:
@@ -554,6 +605,10 @@ def check_read_only_role(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
 def check_ownership(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
     if tool not in EDIT_TOOLS:
         return ALLOW
+    path = str(tin.get("file_path") or tin.get("notebook_path") or "")
+    in_lab = (rel_to_root(path, ctx.root, ctx.cwd) or "").startswith(".lab/")
+    if _must_claim(ctx) and not in_lab:
+        return CLAIM_FIRST
     owned = _owned(ctx)
     path = tin.get("file_path") or tin.get("notebook_path")
     rel = rel_to_root(str(path), ctx.root, ctx.cwd) if path else None
@@ -566,6 +621,8 @@ def _ownership_for_bash(command: str, ctx: Ctx) -> Decision:
     owned = _owned(ctx)
     if owned is None or ctx.agent != "implementer":
         return ALLOW
+    if _must_claim(ctx) and any(not rel.startswith(".lab/") for rel in _resolve_targets(command, ctx) if rel):
+        return CLAIM_FIRST
     for rel in _resolve_targets(command, ctx):
         if rel in ("", "."):
             continue
