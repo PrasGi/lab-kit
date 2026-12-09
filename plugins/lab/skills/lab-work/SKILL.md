@@ -11,6 +11,10 @@ session context as "lab scripts"). Every LAB command prints JSON. Write one brie
 goal, acceptance criteria (with IDs), owned files, `contracts.md` path, the LAB path, and the result
 path. Never "see above"; never paste another agent's transcript.
 
+Lessons: before writing a brief that names files, run `LAB memory brief --files <its files…>` and put its
+`text` under "Lessons" in the brief (empty: write "none"). Lessons with a stale citation come back in
+`hidden` and are left out; mention them in the report. Never paste incidents into a brief.
+
 ## P0 Triage (you)
 1. `LAB doctor`. Report warnings in one line each; continue unless git is missing.
 2. Classify: bug, feature or both. `LAB lane '<signals json>'` → if it suggests `prd`, ask the user
@@ -28,7 +32,10 @@ Reproduced → `LAB run phase P2`. Not reproduced or invalid → stop and report
 data is missing. Do not guess a fix.
 
 ## P2 Plan (serial)
-impact-analyst → planner → test-author. Load the planner's tasks: `LAB run tasks <results/planner/tasks.json>`.
+impact-analyst → planner → test-author. For UI work (`ux.enabled: auto` means: the change touches screens,
+components or copy) spawn ux-designer in the same message as impact-analyst; its `ux.md` and UX-n
+acceptance lines go into the planner's and test-author's briefs. If ux-designer returns `blocked` with open
+questions, ask the user before the planner starts. Load the planner's tasks: `LAB run tasks <results/planner/tasks.json>`.
 Then `LAB lock-tests` (records hashes, with an escrow copy in `~/.lab`; the hooks lock tests and test config from P3 on; relocking is refused unless the user approved a test change, then `--force`) and `LAB run phase GB`.
 
 ## Gate B
@@ -64,8 +71,21 @@ Spawn test-runner. Any changed locked test, failing held-out test or anti-cheat 
 
 ## P6 UI and behavior (UI work only)
 Spawn ui-validator. axe-core violations and DOM probe failures are blockers; vision notes are advisory.
+Then spawn ux-reviewer with `ux.md` and ui-validator's screenshots, and run
+`LAB ux check .lab/runs/<id>/results/ux-reviewer/findings.json`: the rule table sets severity, and
+findings without a known rule are capped. UX blockers go back through `LAB run loop` like review
+blockers; high and medium go to the report.
 
 ## P7 Report (you, from the template)
+Memory first, in this order (light lane: only when the user corrected something):
+1. Spawn bug-scribe with the run id and every correction the user made during the run, word for word.
+2. `LAB memory ingest .lab/runs/<id>/results/bug-scribe/incidents.json`.
+3. `LAB memory pending`: if `due`, spawn curator, then `LAB memory apply .lab/runs/<id>/results/curator/ops.json`.
+4. Put the `changes` (new, promoted, retired lessons) and any `rejected` ops under "Memory changes" in
+   the report, so a wrong lesson can be rejected in one line. If the user rejects one, write
+   `{"ops": [{"op": "retire", "id": "L-…", "reason": "rejected by the user: …"}]}` to
+   `.lab/memory/proposals/reject.json` and `LAB memory apply` it.
+Then the report:
 Fill `templates/report.md` into `.lab/runs/<id>/report.md`: what happened, what changed, evidence per
 acceptance criterion, which rev-cross rung ran and why, how to test by hand. `LAB run phase DONE`.
 Lab never commits or pushes: the changes stay in the working tree for the programmer.

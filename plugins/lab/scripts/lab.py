@@ -18,7 +18,7 @@ from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lablib import anticheat, crossreview, findings, prdcheck, schedule, testlock  # noqa: E402
+from lablib import anticheat, crossreview, findings, memory, prdcheck, schedule, testlock, ux  # noqa: E402
 from lablib.common import (  # noqa: E402
     PHASES,
     LabError,
@@ -288,6 +288,32 @@ def cmd_lane(a: argparse.Namespace, root: Path) -> int:
     return out({"suggest": lane, "reasons": reasons, "ask_user": lane == "prd"})
 
 
+def cmd_memory(a: argparse.Namespace, root: Path) -> int:
+    cfg = load_config(root)
+    if a.action == "ingest":
+        if not a.file:
+            raise LabError("memory ingest needs the incidents file (bug-scribe's incidents.json)")
+        rp = run_dir(root, a.run)
+        return out(memory.ingest(root, memory.read_items(Path(a.file)), rp.name if rp else None))
+    if a.action == "brief":
+        return out(memory.brief(root, cfg, list(a.files)))
+    if a.action == "pending":
+        return out(memory.pending(root, cfg))
+    if a.action == "apply":
+        if not a.file:
+            raise LabError("memory apply needs the curator's ops file")
+        return out(memory.apply(root, cfg, memory.read_payload(Path(a.file))))
+    return out(memory.status(root))
+
+
+def cmd_ux(a: argparse.Namespace, root: Path) -> int:
+    if a.action == "rules":
+        return out({"rules": ux.load_rules(root)})
+    if not a.file:
+        raise LabError("ux check needs the findings file (ux-reviewer's findings.json)")
+    return out(ux.check(root, load_config(root), ux.read_findings(Path(a.file))))
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="lab")
     p.add_argument("--root", help="project root (default: git top level of cwd)")
@@ -344,6 +370,13 @@ def parser() -> argparse.ArgumentParser:
     cl.add_argument("--yes", action="store_true")
     ln = sub.add_parser("lane")
     ln.add_argument("signals", help='JSON, e.g. {"areas":3,"migration":true,"files":12}')
+    mem = sub.add_parser("memory")
+    mem.add_argument("action", choices=["ingest", "brief", "pending", "apply", "status"])
+    mem.add_argument("file", nargs="?", help="ingest: incidents.json; apply: ops.json")
+    mem.add_argument("--files", nargs="*", default=[], help="brief: the task's owned files")
+    u = sub.add_parser("ux")
+    u.add_argument("action", choices=["rules", "check"])
+    u.add_argument("file", nargs="?", help="check: ux-reviewer findings.json")
     return p
 
 
@@ -352,7 +385,7 @@ HANDLERS = {
     "verify-tests": cmd_verify, "anticheat": cmd_anticheat, "merge-findings": cmd_merge,
     "prd-check": cmd_prd_check, "next": cmd_next, "slot": cmd_slot, "watchdog": cmd_watchdog,
     "snapshot": cmd_snapshot, "cross-review": cmd_cross, "flag": cmd_flag, "clean": cmd_clean,
-    "lane": cmd_lane,
+    "lane": cmd_lane, "memory": cmd_memory, "ux": cmd_ux,
 }
 
 

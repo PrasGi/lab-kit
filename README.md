@@ -21,8 +21,10 @@ Once per project:
 claude plugin install lab@lab-kit --scope project
 ```
 
-Then in Claude Code: `/lab:init`. Commit `.claude/settings.json`, `lab.config.yaml` and
-`behaviors.yaml`. The `.lab/` folder is created on first use and ignores itself.
+Then in Claude Code: `/lab:init`. Commit `.claude/settings.json`, `.claude/lab/`, `lab.config.yaml` and
+`behaviors.yaml`. The `.lab/` folder is created on first use and ignores itself. If your `.gitignore`
+has a `.claude/` line, `/lab:init` offers the fix (`.claude/*` plus `!.claude/settings.json` and
+`!.claude/lab/`).
 
 Hooks run with the system `python3` (3.9 or newer, standard library only).
 
@@ -38,10 +40,26 @@ Hooks run with the system `python3` (3.9 or newer, standard library only).
 | Re-run only the cross-family review | `/lab:review --cross` |
 | Measure the reviewers on your repo | `/lab:eval-reviewers` |
 | Remove old runs | `/lab:clean` |
+| Turn logged bugs into lessons, list them, reject one | `/lab:learn [status \| reject L-…]` |
 | See how to use lab, with this project's status | `/lab:me [topic]` |
 
 You are asked only at Gate B (business impact), on an escalation, or for a high security finding.
 The report lands in `.lab/runs/<id>/report.md`.
+
+## Project memory and UX
+
+**Memory.** After every run, bug-scribe logs each bug fixed or found, and your corrections, as incidents
+in `.lab/memory/incidents/` (local, never loaded whole). About every 10 incidents, or on `/lab:learn`,
+curator proposes lessons: one rule, a scope of globs, and code citations. `lab.py memory apply` applies
+them item by item to `.claude/lab/memory/lessons.json` (committed). A brief gets at most 8 active lessons
+whose scope matches its files, and only while their citations still exist. New lessons start on
+probation and become active on a second incident; unused lessons retire after 90 days into `archive.json`.
+
+**UX (UI work only).** ux-designer writes `ux.md` in P2 (flow, every state, copy, edge cases);
+ux-reviewer walks ui-validator's screenshots in P6. 22 default rules ship in `plugins/lab/ux/rules.yaml`;
+a project overrides them in `.claude/lab/ux/rules.yaml` and describes itself in `.claude/lab/ux/patterns.md`
+(drafted by ux-scanner at `/lab:init`) and `personas.md`. `lab.py ux check` sets severity from the rule;
+a finding that cites no rule is at most `medium`, so a model's hunch never starts a fix loop.
 
 ## What enforces what
 
@@ -51,7 +69,8 @@ The report lands in `.lab/runs/<id>/report.md`.
 | No cheating in code | `lab.py anticheat` scans the diff: fewer or weakened assertions, swallowed or unreachable assertions, mocks of the unit under test, skip/only, early exit, runner or `__eq__` patches, test-environment checks, test inputs hard-coded in source, test config in `pyproject.toml`/`package.json`. |
 | Held-out tests stay hidden | Kept in `.lab/runs/<id>/heldout/`; only test-author and test-runner may read them. |
 | Agents stay in their files | Ownership guard on Edit, Write and shell writes during P3 and P4. |
-| Agents cannot move the run | Only the main session may lock tests, change phase or tasks, set flags, restore snapshots; only test-runner marks a task passing. |
+| Agents cannot move the run | Only the main session may lock tests, change phase or tasks, set flags, restore snapshots, ingest incidents or apply lessons; only test-runner marks a task passing. |
+| Lessons stay checked | Agents cannot edit `.claude/lab/memory/`; lessons change only through `lab.py memory apply`, which rejects a lesson whose citations do not exist. |
 | No git writes, no secrets | Bash guard denies commit, push, reset, stash and broad deletes for lab agents; a secret scan denies writes containing keys. |
 
 ## Develop

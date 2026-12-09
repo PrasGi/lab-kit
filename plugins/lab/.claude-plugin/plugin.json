@@ -1,7 +1,7 @@
 {
   "name": "lab",
   "description": "Supervised multi-agent workflow: /lab:work takes a bug or feature through triage, plan, implement, review, tests, UI checks and a report. Tests are locked against edits, reviewers cite code, and a watchdog watches every agent.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": {
     "name": "lab-kit maintainers"
   },

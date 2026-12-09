@@ -19,6 +19,13 @@ Run <run-id> · lane <lane> · outcome <done|blocked|escalated|stopped>
 - Cross-family review: ran on <orca|codex|opus>; skipped rungs and why: <…>
 - Security: <scanners run / not installed>
 - UI (if any): axe <violations>, probes <pass/fail>
+- UX (if any): <rule id: finding> per line; findings with no rule marked "no rule"
+
+## Memory changes
+- Incidents logged: <I-… ids, or none>
+- Lessons: <added / promoted / retired, one per line with id and rule>
+- Lessons hidden for a stale citation: <ids, or none>
+Reply "reject L-…" to retire a lesson that is wrong.
 
 ## How to test by hand
 1. <step>

@@ -1,0 +1,133 @@
+# plugins/lab/ux/rules.yaml
+# Default UX rules. A project overrides them in .claude/lab/ux/rules.yaml:
+#   rules:
+#     - id: R16
+#       disabled: true
+#     - id: R8
+#       severity: high
+#     - id: P1              # a new project rule
+#       rule: "..."
+#       severity: medium
+# severity: blocker (back to Implement), high (fix if in scope, else a follow-up),
+# medium (report only). check: S static from code, R runtime in the browser,
+# J judged from screenshots.
+rules:
+  - id: R1
+    rule: "Don't use a modal to show information; use inline expand, a drawer or its own page."
+    why: "Modals block the page, hide context and add a step to dismiss."
+    except:
+      - "confirming a destructive or irreversible action"
+      - "input the flow cannot continue without (re-login, session timeout)"
+    check: S+R
+    severity: high
+  - id: R2
+    rule: "No modal on top of a modal."
+    why: "Stacked overlays lose the user's place and break focus return."
+    check: R
+    severity: high
+  - id: R3
+    rule: "Destructive actions confirm first: a title naming the consequence, one line on what is lost, a safe default and a destructive-styled button with a plain label; Esc or backdrop cancels. If the action can be undone, offer undo instead."
+    why: "Lost work cannot be given back."
+    check: R
+    severity: blocker
+  - id: R4
+    rule: "Toasts only for passive success; errors that need action stay inline next to their cause."
+    why: "Toasts vanish before people read them and are missed by screen readers."
+    except:
+      - "a background job failed: toast with an action link"
+    check: R+J
+    severity: high
+  - id: R5
+    rule: "Async actions show loading on the trigger, block a double submit, and show success."
+    why: "Without feedback people click again and create duplicates."
+    check: R
+    severity: high
+  - id: R6
+    rule: "Every field has a visible label; a placeholder is not a label."
+    why: "Placeholders disappear on typing and fail accessibility."
+    check: S
+    severity: high
+  - id: R7
+    rule: "Errors sit beside the field, say how to fix it, and keep the input; validate on blur or submit, not on every key."
+    why: "People fix what they can see, and retyping loses trust."
+    check: R
+    severity: high
+  - id: R8
+    rule: "Don't disable submit without saying why."
+    why: "A dead button with no reason is a dead end."
+    check: J
+    severity: medium
+  - id: R9
+    rule: "Leaving a form with unsaved changes asks first."
+    why: "Lost work cannot be given back."
+    check: R
+    severity: blocker
+  - id: R10
+    rule: "Input types match the content: email, tel, numeric, the design-system date picker."
+    why: "The right keyboard and picker cut errors on phones."
+    check: S
+    severity: medium
+  - id: R11
+    rule: "Every list has an empty state: 'nothing yet' offers the main action, 'no results' offers clearing filters."
+    why: "A blank area reads as broken."
+    check: R
+    severity: high
+  - id: R12
+    rule: "Loading stays inside the part that loads, not the whole page."
+    why: "The rest of the page stays usable."
+    except:
+      - "first page load"
+    check: J
+    severity: medium
+  - id: R13
+    rule: "A failed fetch shows an error with a retry, never a blank screen."
+    why: "People need to know it failed and what to do."
+    check: R
+    severity: high
+  - id: R14
+    rule: "Long text truncates with the full value reachable; numbers and dates follow the user's locale."
+    why: "Overflow breaks layouts and wrong formats get misread."
+    check: R
+    severity: medium
+  - id: R15
+    rule: "Filters, sort and page live in the URL and survive Back and reload."
+    why: "People share links and go back expecting the same view."
+    check: R
+    severity: high
+  - id: R16
+    rule: "One primary action per screen or section, and it stands out."
+    why: "Several equal buttons slow every decision."
+    check: J
+    severity: medium
+  - id: R17
+    rule: "No hover-only actions; touch targets at least 44 px on phones."
+    why: "Touch has no hover, and small targets cause mis-taps."
+    check: R
+    severity: high
+  - id: R18
+    rule: "Don't open a new tab the user did not expect."
+    why: "It breaks Back and loses the user's place."
+    except:
+      - "external sites"
+    check: S
+    severity: medium
+  - id: R19
+    rule: "Use the design-system components and their behavior contract, not native or hand-made copies."
+    why: "Consistent controls behave the same everywhere."
+    check: S
+    severity: high
+  - id: R20
+    rule: "Keyboard reaches everything, focus is visible, Esc closes overlays and focus returns to the trigger."
+    why: "Keyboard and screen-reader users must be able to finish the task."
+    check: R
+    severity: high
+  - id: R21
+    rule: "State is never shown by colour alone."
+    why: "Colour-blind users and grey-scale screens miss it."
+    check: J
+    severity: high
+  - id: R22
+    rule: "Buttons say verb and object ('Delete invoice'), not 'OK' or 'Submit'."
+    why: "People should know what happens before they click."
+    check: J
+    severity: medium

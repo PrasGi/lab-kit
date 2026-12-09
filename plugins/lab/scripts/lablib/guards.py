@@ -38,7 +38,7 @@ HELDOUT_READERS = {"test-author", "test-runner"}
 LAB_AGENTS = {
     "explorer", "ds-scanner", "baseline-tests", "reproducer", "impact-analyst", "planner", "test-author",
     "implementer", "rev-code", "rev-security", "rev-ui-code", "rev-cross", "test-runner", "ui-validator",
-    "judge", "diagnostician",
+    "judge", "diagnostician", "ux-designer", "ux-reviewer", "ux-scanner", "bug-scribe", "curator",
 }
 
 SECRET_PATTERNS: List[re.Pattern] = [
@@ -196,7 +196,8 @@ def _in_lab_home(path: str, cwd: Path) -> bool:
 
 def _lab_write_allowed(rel: str, ctx: Ctx) -> bool:
     """Where a lab subagent may write inside .lab/: its own results, evidence,
-    held-out tests (test-author, before the lock) and epics (planner)."""
+    held-out tests (test-author, before the lock), epics (planner) and memory
+    proposals (curator)."""
     cur = ctx.current_run
     agent = ctx.agent or ""
     if cur:
@@ -207,7 +208,19 @@ def _lab_write_allowed(rel: str, ctx: Ctx) -> bool:
             return True
     if rel.startswith(".lab/epics/") and agent in ("planner", "explorer", "impact-analyst"):
         return True
+    if rel.startswith(".lab/memory/proposals/") and agent == "curator":
+        return True
     return False
+
+
+MEMORY_DENIED = (
+    "lab guard: lessons change only through `lab.py memory apply`, run by the orchestrator. "
+    "Write your proposed changes to your results folder instead."
+)
+
+
+def _is_memory_store(rel: str) -> bool:
+    return rel.startswith(".claude/lab/memory/")
 
 
 def check_lab_state(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
@@ -222,6 +235,8 @@ def check_lab_state(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
     rel = rel_to_root(path, ctx.root, ctx.cwd)
     if rel is not None and (rel == ".lab" or rel.startswith(".lab/")) and not _lab_write_allowed(rel, ctx):
         return Decision(False, f"lab guard: {rel} is lab state. Write only your result.json in your results folder.")
+    if rel is not None and _is_memory_store(rel):
+        return Decision(False, MEMORY_DENIED)
     return ALLOW
 
 
@@ -311,7 +326,9 @@ def _cd_dirs(command: str) -> List[str]:
     return re.findall(r"(?:^|[;&|\s])(?:cd|pushd)\s+([^\s;&|]+)", command)
 
 
-LAB_CONTROL = re.compile(r"\blab\.py\b[^\n;&|]*?\s(lock-tests|flag|clean|run\s+(new|phase|tasks|loop))\b")
+LAB_CONTROL = re.compile(
+    r"\blab\.py\b[^\n;&|]*?\s(lock-tests|flag|clean|run\s+(new|phase|tasks|loop)|memory\s+(ingest|apply))\b"
+)
 LAB_PASSING = re.compile(r"\blab\.py\b[^\n;&|]*--status\s+passing|--by\s+test-runner")
 LAB_RESTORE = re.compile(r"\blab\.py\b[^\n;&|]*\ssnapshot\s+restore\b")
 
@@ -368,6 +385,8 @@ def check_bash(tin: JSONDict, ctx: Ctx) -> Decision:
         for rel in _resolve_targets(command, ctx):
             if (rel == ".lab" or rel.startswith(".lab/")) and not _lab_write_allowed(rel, ctx):
                 return Decision(False, f"lab guard: {rel} is lab state. Write only your result.json in your results folder.")
+            if _is_memory_store(rel):
+                return Decision(False, MEMORY_DENIED)
     if ctx.locked_active:
         if re.search(r"\bgit\s+(apply|am)\b|(^|[\s;&|])patch\s", command):
             touched = _patch_paths(command, ctx.cwd)

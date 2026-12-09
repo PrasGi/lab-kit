@@ -48,7 +48,12 @@ DEFAULT_CONFIG: JSONDict = {
     },
     "slots": {"heavy": 1, "ttl_minutes": 90},
     "retention": {"runs": 20, "days": 30},
+    "memory": {"curate_every": 10, "curate_batch": 20, "per_brief": 8, "retire_after_days": 90},
+    "ux": {"enabled": "auto", "no_rule_max": "medium"},
 }
+
+# Shared, committed knowledge (lessons, UX layers) lives here, beside .claude/settings.json.
+SHARED_DIR = ".claude/lab"
 
 
 class LabError(Exception):
