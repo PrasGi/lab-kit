@@ -57,6 +57,8 @@ are denied, and P5 re-checks the hashes. The anti-cheat scan flags weakened, swa
 assertions, skips, early exits, runner patches, mocks of the unit under test, test-environment checks and
 test inputs hard-coded in source. Held-out tests are hidden from implementers. Each agent may write only
 its own files. Only the main session moves the run; no agent can commit, push or reset.
+Agents never write to a database; the main session writes only after `lab.py db allow-write` proved the
+target is dev, and after asking you.
 
 **review: findings.** Reviewers must quote the diff; findings without a matching quote are dropped.
 Blockers go back to a fresh implementer at most twice, then to you. `/lab:review --cross` reruns only the
@@ -81,7 +83,8 @@ rule is at most medium.
 
 **config: `lab.config.yaml`.** `tests.command` and `tests.locked` (what to run and lock), `slots.heavy`
 (parallel test or build runs), `review.fix_loops` (default 2), `slots.ttl_minutes`, `memory.*` (curate_every 10, per_brief 8,
-retire_after_days 90), `ux.no_rule_max` (medium). `behaviors.yaml` lists
+retire_after_days 90), `ux.no_rule_max` (medium). `db.*`: `uri_env` (the env var holding the DB
+connection), `dev_hosts`, `dev_marker` (a database only dev has), `grant_minutes` (30). `behaviors.yaml` lists
 behaviors the UI checks must keep.
 
 End with one line: the single next step for this project (for example `/lab:init`, `/lab:resume`, or

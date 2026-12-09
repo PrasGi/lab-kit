@@ -30,6 +30,7 @@ from .common import (
     rel_to_root,
     run_dir,
 )
+from . import dbguard
 from .testlock import CONFIG_PATTERNS
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -290,13 +291,14 @@ def _expand(target: str, env: Dict[str, str]) -> str:
     return re.sub(r"\$\{?(\w+)\}?", lambda m: env.get(m.group(1), m.group(0)), target)
 
 
-def write_targets(command: str) -> List[str]:
+def write_targets(command: str, scripts: bool = True) -> List[str]:
     """Paths a shell command may write, per segment: redirect targets always;
     every path-like token when the segment writes in place, by script, by a
-    file verb or by a git command. Variables set in the command are expanded."""
+    file verb or by a git command. Variables set in the command are expanded.
+    scripts=False leaves out the paths that only an inline script mentions."""
     env = dict(re.findall(r"(?:^|[\s;&])([A-Za-z_]\w*)=([^\s;&|]+)", command))
     targets: List[str] = []
-    if SCRIPT_WRITE.search(command):
+    if scripts and SCRIPT_WRITE.search(command):
         # Inline scripts (python -c, node -e, heredocs) can hold the path in a variable
         # on another statement, so every path in the whole command counts.
         targets.extend(_path_candidates(command))
@@ -311,13 +313,14 @@ def write_targets(command: str) -> List[str]:
         names = [t.rsplit("/", 1)[-1] for t in toks]
         copy_verb = next((n for n in names if n in COPY_VERBS), None)
         other_verb = any(n in WRITE_VERBS and n not in COPY_VERBS for n in names)
-        if copy_verb and not other_verb and not (INPLACE.search(seg) or SCRIPT_WRITE.search(seg)):
+        by_script = scripts and SCRIPT_WRITE.search(seg)
+        if copy_verb and not other_verb and not (INPLACE.search(seg) or by_script):
             # cp/install/rsync/ln write only their last argument
             args = [t for t in toks[names.index(copy_verb) + 1:] if not t.startswith("-")]
             if args:
                 targets.append(_expand(args[-1], env))
             continue
-        if other_verb or INPLACE.search(seg) or SCRIPT_WRITE.search(seg) or GIT_WRITE.search(seg) or re.search(r"\bof=", seg):
+        if other_verb or INPLACE.search(seg) or by_script or GIT_WRITE.search(seg) or re.search(r"\bof=", seg):
             targets.extend(_expand(t, env) for t in _path_candidates(seg_no_input))
     return targets
 
@@ -327,9 +330,10 @@ def _cd_dirs(command: str) -> List[str]:
 
 
 LAB_CONTROL = re.compile(
-    r"\blab\.py\b[^\n;&|]*?\s(lock-tests|flag|clean|run\s+(new|phase|tasks|loop)|memory\s+(ingest|apply))\b"
+    r"\blab\.py\b[^\n;&|]*?\s(lock-tests|flag|clean|run\s+(new|phase|tasks|loop)|memory\s+(ingest|apply)|db\s+(allow-write|revoke))\b"
 )
 LAB_PASSING = re.compile(r"\blab\.py\b[^\n;&|]*--status\s+passing|--by\s+test-runner")
+LAB_HELDOUT = re.compile(r"\blab\.py\b[^\n;&|]*\sheldout\s+(install|remove)\b")
 LAB_RESTORE = re.compile(r"\blab\.py\b[^\n;&|]*\ssnapshot\s+restore\b")
 
 
@@ -350,11 +354,11 @@ def _patch_paths(command: str, cwd: Path) -> Optional[List[str]]:
     return out
 
 
-def _resolve_targets(command: str, ctx: Ctx) -> List[str]:
+def _resolve_targets(command: str, ctx: Ctx, scripts: bool = True) -> List[str]:
     """Project-relative write targets, tried from cwd and every cd/pushd folder."""
     bases = [ctx.cwd] + [ctx.cwd / d for d in _cd_dirs(command)]
     out: List[str] = []
-    for target in write_targets(command):
+    for target in write_targets(command, scripts):
         for base in bases:
             rel = rel_to_root(target, ctx.root, base)
             if rel is not None:
@@ -374,6 +378,13 @@ def check_bash(tin: JSONDict, ctx: Ctx) -> Decision:
                     "lab bash guard: lab never commits, pushes, rewrites history or deletes broadly. "
                     "Leave git to the programmer. Blocked: " + pat.pattern,
                 )
+    if ctx.lab_agent and LAB_HELDOUT.search(command):
+        alone = not re.search(r"[;&|`]|\$\(|\n", command.strip())
+        phase = str((ctx.state or {}).get("phase"))
+        if ctx.agent == "test-runner" and phase == "P5" and alone:
+            return ALLOW
+        return Decision(False, "lab guard: only test-runner installs or removes held-out tests, in P5, "
+                               "with `lab.py heldout install|remove` as the whole command.")
     if ctx.lab_agent:
         if LAB_CONTROL.search(command) or LAB_RESTORE.search(command):
             return Decision(False, "lab guard: only the orchestrator changes run phase, tasks, the lock or flags.")
@@ -394,7 +405,11 @@ def check_bash(tin: JSONDict, ctx: Ctx) -> Decision:
                 return Decision(False, "lab test lock: this patch touches locked tests or cannot be read; edit source files with Edit.")
         locked = ctx.locked_files()
         basenames = {Path(p).name for p in locked}
+        explicit = set(_resolve_targets(command, ctx, scripts=False))
         for rel in _resolve_targets(command, ctx):
+            if rel in ("", ".") and rel not in explicit:
+                # an inline script that names the project root (often via cd) is not writing the root itself
+                continue
             if _hits_locked(rel, ctx):
                 return Decision(
                     False,
@@ -502,6 +517,40 @@ def _ownership_denied(rel: str, owned: List[str]) -> Decision:
     )
 
 
+def check_db_write(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
+    if not tool.startswith("mcp__") or not dbguard.is_db_write(tool, tin, ctx.config):
+        return ALLOW
+    if ctx.lab_agent:
+        return Decision(False, "lab DB guard: lab agents never write to a database. Describe the test data you need "
+                               "in your result; the orchestrator asks the user and seeds it.")
+    if dbguard.active_grant(ctx.root):
+        return ALLOW
+    return Decision(
+        False,
+        "lab DB guard: database writes need proof that the target is dev and the user's yes. Call a read-only "
+        "list-databases first, then `lab.py db allow-write --databases <names>`; ask the user, naming the target, "
+        "collections and document count; seed with a manifest, a revert script and a dry run.",
+    )
+
+
+REPO_WRITERS = {"implementer", "test-author", "reproducer"}
+
+
+def check_read_only_role(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
+    """Every other lab agent has Write only to save its own results: inside the project it may write .lab/ alone."""
+    if tool not in EDIT_TOOLS or not ctx.lab_agent or ctx.agent in REPO_WRITERS:
+        return ALLOW
+    path = str(tin.get("file_path") or tin.get("notebook_path") or "")
+    rel = rel_to_root(path, ctx.root, ctx.cwd) if path else None
+    if rel is None or rel == ".lab" or rel.startswith(".lab/"):
+        return ALLOW
+    return Decision(
+        False,
+        f"lab guard: {ctx.agent} does not change project files. Write only your results in "
+        f".lab/runs/<run-id>/results/{ctx.agent}/, and report what should change instead.",
+    )
+
+
 def check_ownership(tool: str, tin: JSONDict, ctx: Ctx) -> Decision:
     if tool not in EDIT_TOOLS:
         return ALLOW
@@ -555,8 +604,10 @@ def pre_tool_use(event: JSONDict, root: Path) -> Decision:
     checks = [
         lambda: check_stop(ctx),
         lambda: check_secrets(tool, tin),
+        lambda: check_db_write(tool, tin, ctx),
         lambda: check_lab_state(tool, tin, ctx),
         lambda: check_test_lock_edit(tool, tin, ctx),
+        lambda: check_read_only_role(tool, tin, ctx),
         lambda: check_ownership(tool, tin, ctx),
         lambda: check_read(tool, tin, ctx),
         lambda: check_bash(tin, ctx) if tool == "Bash" else ALLOW,

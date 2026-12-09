@@ -6,14 +6,17 @@ slipped past them (a clever shell command, a script, a git operation).
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
-from .common import JSONDict, lab_home, load_config, matches_any
+from .common import JSONDict, LabError, lab_home, load_config, matches_any
 
 # Test configuration that changes how tests run. Locked by hash like the tests,
 # and never creatable by an edit after the lock.
@@ -88,13 +91,117 @@ def _escrow(run_path: Path) -> Path:
     return d / f"{run_path.name}.json"
 
 
+def _lockbase(run_path: Path) -> Path:
+    """Copies of the locked files as they were at lock time: the base anti-cheat compares them with."""
+    return run_path / "lockbase"
+
+
 def lock(root: Path, run_path: Path) -> JSONDict:
     hashes = snapshot_hashes(root)
     manifest = {"files": hashes, "patterns": locked_patterns(root)}
     text = json.dumps(manifest, indent=2, sort_keys=True)
     (run_path / "testlock.json").write_text(text, encoding="utf-8")
     _escrow(run_path).write_text(text, encoding="utf-8")
+    base = _lockbase(run_path)
+    if base.exists():
+        shutil.rmtree(base)
+    for rel in hashes:
+        dest = base / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / rel, dest)
     return {"locked": len(hashes)}
+
+
+def _installed_record(run_path: Path) -> Path:
+    return run_path / "heldout-installed.json"
+
+
+def heldout_install(root: Path, run_path: Path, phase: str) -> JSONDict:
+    """Copy the held-out tests where heldout/targets.json says (file name -> project folder), P5 only."""
+    if phase != "P5":
+        raise LabError(f"held-out tests are installed in P5 only (the run is in {phase})")
+    src_dir = run_path / "heldout"
+    targets_file = src_dir / "targets.json"
+    if not targets_file.exists():
+        raise LabError("heldout/targets.json is missing: test-author lists each held-out file and its folder there")
+    targets: Dict[str, str] = json.loads(targets_file.read_text(encoding="utf-8"))
+    plan = []
+    for name, folder in targets.items():
+        src = src_dir / name
+        dest_rel = (Path(folder) / Path(name).name).as_posix()
+        if not src.is_file():
+            raise LabError(f"held-out file {name} named in targets.json does not exist")
+        if (root / dest_rel).exists():
+            raise LabError(f"{dest_rel} already exists; remove it or run `heldout remove` first")
+        plan.append((src, dest_rel))
+    installed = []
+    for src, dest_rel in plan:
+        dest = root / dest_rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+        installed.append(dest_rel)
+    _installed_record(run_path).write_text(json.dumps(installed, indent=2), encoding="utf-8")
+    return {"installed": installed}
+
+
+def heldout_remove(root: Path, run_path: Path) -> JSONDict:
+    record = _installed_record(run_path)
+    installed: List[str] = json.loads(record.read_text(encoding="utf-8")) if record.exists() else []
+    removed = []
+    for rel in installed:
+        if (root / rel).is_file():
+            (root / rel).unlink()
+            removed.append(rel)
+    if record.exists():
+        record.unlink()
+    return {"removed": removed}
+
+
+def _chunk_path(chunk: str) -> Optional[str]:
+    new = re.search(r"^\+\+\+ b/(.+?)\t?$", chunk, re.M)
+    if new:
+        return new.group(1)
+    old = re.search(r"^--- a/(.+?)\t?$", chunk, re.M)
+    return old.group(1) if old else None
+
+
+def _split_diff(diff: str) -> List[str]:
+    return [c for c in re.split(r"(?m)^(?=diff --git )", diff) if c.strip()]
+
+
+def _diff_since_lock(rel: str, before: str, after: Optional[str]) -> str:
+    head = f"diff --git a/{rel} b/{rel}\n"
+    if after is None:
+        head += "deleted file mode 100644\n"
+    body = difflib.unified_diff(
+        before.splitlines(keepends=True), (after or "").splitlines(keepends=True),
+        f"a/{rel}", "/dev/null" if after is None else f"b/{rel}",
+    )
+    text = "".join(line if line.endswith("\n") else line + "\n" for line in body)
+    return head + text if text else ""
+
+
+def rebase_locked(diff: str, root: Path, run_path: Path) -> str:
+    """Rewrite a working diff so locked files are compared with their lock-time copy, not with git.
+
+    Tests written in P2, before the lock, are part of the plan; only what changed after the lock can
+    be a cheat. A copy whose hash no longer matches the manifest is ignored, and that file keeps its
+    git diff, so tampering with lockbase never hides an edit."""
+    manifest_path = run_path / "testlock.json"
+    if not manifest_path.exists():
+        return diff
+    locked: Dict[str, str] = json.loads(manifest_path.read_text(encoding="utf-8"))["files"]
+    base = _lockbase(run_path)
+    trusted = {rel for rel, h in locked.items() if (base / rel).is_file() and sha256(base / rel) == h}
+    kept = [c for c in _split_diff(diff) if _chunk_path(c) not in trusted]
+    for rel in sorted(trusted):
+        now = root / rel
+        if now.is_file() and sha256(now) == locked[rel]:
+            continue
+        before = (base / rel).read_text(encoding="utf-8", errors="replace")
+        after = now.read_text(encoding="utf-8", errors="replace") if now.is_file() else None
+        kept.append(_diff_since_lock(rel, before, after))
+    return "".join(kept)
 
 
 def verify(root: Path, run_path: Path) -> JSONDict:

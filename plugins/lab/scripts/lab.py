@@ -18,7 +18,7 @@ from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lablib import anticheat, crossreview, findings, memory, prdcheck, schedule, testlock, ux  # noqa: E402
+from lablib import anticheat, crossreview, dbguard, findings, memory, prdcheck, schedule, testlock, ux  # noqa: E402
 from lablib.common import (  # noqa: E402
     PHASES,
     LabError,
@@ -155,13 +155,29 @@ def cmd_verify(a: argparse.Namespace, root: Path) -> int:
     return out(res, 0 if res["ok"] else 1)
 
 
+def _known_text(root: Path, diff: str, rp: Optional[Path], base: Optional[str]) -> str:
+    """Base versions of the changed source files plus the run's contracts."""
+    ref = base or "HEAD"
+    parts = []
+    for fd in anticheat.parse_unified_diff(diff):
+        shown = _git(root, "show", f"{ref}:{fd.path}")
+        if shown.returncode == 0:
+            parts.append(shown.stdout)
+    if rp and (rp / "contracts.md").exists():
+        parts.append((rp / "contracts.md").read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(parts)
+
+
 def cmd_anticheat(a: argparse.Namespace, root: Path) -> int:
     diff = Path(a.diff).read_text(encoding="utf-8") if a.diff else working_diff(root, a.base)
     rp = run_dir(root, a.run)
     locked: List[str] = []
     if rp and (rp / "testlock.json").exists():
         locked = list(json.loads((rp / "testlock.json").read_text(encoding="utf-8"))["files"])
-    flags = anticheat.scan(diff, locked, anticheat.read_test_sources(root, locked))
+        if not a.diff:
+            diff = testlock.rebase_locked(diff, root, rp)
+    flags = anticheat.scan(diff, locked, anticheat.read_test_sources(root, locked),
+                           known_text=_known_text(root, diff, rp, a.base))
     blockers = [f for f in flags if f["severity"] == "blocker"]
     return out({"flags": flags, "blockers": len(blockers)}, 1 if blockers else 0)
 
@@ -169,15 +185,36 @@ def cmd_anticheat(a: argparse.Namespace, root: Path) -> int:
 def cmd_merge(a: argparse.Namespace, root: Path) -> int:
     diff = Path(a.diff).read_text(encoding="utf-8") if a.diff else working_diff(root, a.base)
     groups = []
+    names = []
     for p in sorted(Path(a.results).glob("*/findings.json")):
+        names.append(p.parent.name)
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             groups.append([{"reviewer": p.parent.name, "dropped_because": "findings.json is not valid JSON"}])
             continue
         groups.append(data if isinstance(data, list) else data.get("findings", []))
-    res = findings.merge(groups, diff)
+    res = findings.merge(groups, diff, names)
     return out({**res, "counts": {k: len(v) for k, v in res.items()}}, 1 if res["blockers"] else 0)
+
+
+def cmd_heldout(a: argparse.Namespace, root: Path) -> int:
+    rp = need_run(root, a.run)
+    if a.action == "install":
+        return out(testlock.heldout_install(root, rp, str(load_state(rp).get("phase"))))
+    return out(testlock.heldout_remove(root, rp))
+
+
+def cmd_findings(a: argparse.Namespace, root: Path) -> int:
+    diff = Path(a.diff).read_text(encoding="utf-8") if a.diff else working_diff(root, a.base)
+    path = Path(a.file)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return out({"ok": False, "errors": [{"index": None, "errors": [f"cannot read {path}: {exc}"]}]}, 1)
+    items = data if isinstance(data, list) else data.get("findings", []) if isinstance(data, dict) else []
+    res = findings.check(items, diff, path.parent.name)
+    return out(res, 0 if res["ok"] else 1)
 
 
 def cmd_prd_check(a: argparse.Namespace, root: Path) -> int:
@@ -239,6 +276,9 @@ def cmd_cross(a: argparse.Namespace, root: Path) -> int:
             (out_dir / "findings.json").write_text(json.dumps(res.findings, indent=2), encoding="utf-8")
             log["ran"] = rung
             break
+    back = crossreview.gpt_blocked_until()
+    if back:
+        log["gpt_back_at"] = time.strftime("%Y-%m-%d %H:%M", time.localtime(back))
     (out_dir).mkdir(parents=True, exist_ok=True)
     (out_dir / "ladder.json").write_text(json.dumps(log, indent=2), encoding="utf-8")
     return out(log)
@@ -309,6 +349,18 @@ def cmd_memory(a: argparse.Namespace, root: Path) -> int:
     return out(memory.status(root))
 
 
+def cmd_db(a: argparse.Namespace, root: Path) -> int:
+    if a.action == "revoke":
+        return out(dbguard.revoke(root))
+    if a.action == "status":
+        grant = dbguard.active_grant(root)
+        return out({"granted": bool(grant), "evidence": (grant or {}).get("evidence", [])})
+    cfg = load_config(root)
+    databases = [s.strip() for s in a.databases.split(",") if s.strip()]
+    minutes = a.minutes if a.minutes is not None else float(cfg["db"]["grant_minutes"])  # type: ignore[index]
+    return out(dbguard.allow_write(root, cfg, databases, minutes))
+
+
 def cmd_ux(a: argparse.Namespace, root: Path) -> int:
     if a.action == "rules":
         return out({"rules": ux.load_rules(root)})
@@ -351,6 +403,13 @@ def parser() -> argparse.ArgumentParser:
     m.add_argument("results")
     m.add_argument("--diff")
     m.add_argument("--base")
+    ho = sub.add_parser("heldout")
+    ho.add_argument("action", choices=["install", "remove"])
+    fc = sub.add_parser("findings")
+    fc.add_argument("action", choices=["check"])
+    fc.add_argument("file")
+    fc.add_argument("--diff")
+    fc.add_argument("--base")
     pc = sub.add_parser("prd-check")
     pc.add_argument("epic")
     n = sub.add_parser("next")
@@ -377,6 +436,10 @@ def parser() -> argparse.ArgumentParser:
     mem.add_argument("action", choices=["ingest", "brief", "pending", "apply", "status"])
     mem.add_argument("file", nargs="?", help="ingest: incidents.json; apply: ops.json")
     mem.add_argument("--files", nargs="*", default=[], help="brief: the task's owned files")
+    d = sub.add_parser("db")
+    d.add_argument("action", choices=["allow-write", "revoke", "status"])
+    d.add_argument("--databases", default="", help="comma-separated names from a read-only list-databases call")
+    d.add_argument("--minutes", type=float, help="how long the grant lasts (default: db.grant_minutes)")
     u = sub.add_parser("ux")
     u.add_argument("action", choices=["rules", "check"])
     u.add_argument("file", nargs="?", help="check: ux-reviewer findings.json")
@@ -385,10 +448,11 @@ def parser() -> argparse.ArgumentParser:
 
 HANDLERS = {
     "init-dir": cmd_init_dir, "doctor": cmd_doctor, "run": cmd_run, "lock-tests": cmd_lock,
-    "verify-tests": cmd_verify, "anticheat": cmd_anticheat, "merge-findings": cmd_merge,
+    "verify-tests": cmd_verify, "anticheat": cmd_anticheat, "merge-findings": cmd_merge, "findings": cmd_findings,
+    "heldout": cmd_heldout,
     "prd-check": cmd_prd_check, "next": cmd_next, "slot": cmd_slot, "watchdog": cmd_watchdog,
     "snapshot": cmd_snapshot, "cross-review": cmd_cross, "flag": cmd_flag, "clean": cmd_clean,
-    "lane": cmd_lane, "memory": cmd_memory, "ux": cmd_ux,
+    "lane": cmd_lane, "memory": cmd_memory, "ux": cmd_ux, "db": cmd_db,
 }
 
 

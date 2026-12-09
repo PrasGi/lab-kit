@@ -7,8 +7,11 @@ description: Orchestrates /lab:work — takes a bug or feature through triage, d
 
 You decide; scripts count. `LAB` below means `python3 <lab scripts>/lab.py` (the path is in the
 session context as "lab scripts"). Every LAB command prints JSON. Write one brief per agent to
-`.lab/runs/<id>/briefs/<agent>.md` and pass its path in the agent prompt. Every brief restates in full:
-goal, acceptance criteria (with IDs), owned files, `contracts.md` path, the LAB path, and the result
+`.lab/runs/<id>/briefs/<agent>.md` and pass its path in the agent prompt; write the brief before you
+spawn its agent, never in the same message. The goal and the acceptance criteria (with IDs) live once in
+`.lab/runs/<id>/spec.md`, written at P0; every decision made later (by the user, a gate or you) is
+appended to `.lab/runs/<id>/decisions.md` as `D-n: …`. A brief points to both files and adds what is
+specific to its agent: owned files, inputs, notes, the `contracts.md` path, the LAB path and the result
 path. Never "see above"; never paste another agent's transcript.
 
 Lessons: before writing a brief that names files, run `LAB memory brief --files <its files…>` and put its
@@ -16,6 +19,9 @@ Lessons: before writing a brief that names files, run `LAB memory brief --files 
 `hidden` and are left out; mention them in the report. Never paste incidents into a brief.
 
 ## P0 Triage (you)
+0. Write `.lab/runs/<id>/spec.md` once the run exists (step 3): the goal in full, the acceptance criteria
+   with IDs, the ticket link and the project rules agents must follow (point to them, such as the
+   sections of AGENTS.md or CLAUDE.md, rather than copying them). Start an empty `decisions.md`.
 1. `LAB doctor`. Report warnings in one line each; continue unless git is missing.
 2. Classify: bug, feature or both. `LAB lane '<signals json>'` → if it suggests `prd`, ask the user
    ("This looks big (…). Go through /lab:prd?"); a no keeps the normal lane. `light` only for a typo,
@@ -44,8 +50,8 @@ the options with a recommendation, and wait. Never decide by timeout.
 
 ## P3 Implement
 Loop: `LAB next` → for each ready task: `LAB snapshot take <task> <files…>`,
-`LAB run task <id> --status in_progress`, spawn one implementer per task in one message. When a result
-arrives: `done` → `LAB run task <id> --status implemented` (unblocks later waves; only test-runner sets
+`LAB run task <id> --status in_progress`, spawn one implementer per task in one message; each writes
+`results/implementer/<task-id>/result.json`. When a result arrives: `done` → `LAB run task <id> --status implemented` (unblocks later waves; only test-runner sets
 `passing` in P5); `blocked` → re-plan or ask the user; `escalated` → read the reason; a wrong test or
 spec goes to the user, never to another implementer. If `LAB next` returns nothing, its `reason` says
 why. Run `LAB watchdog` between waves; on an alert spawn diagnostician and act on its one
@@ -70,7 +76,15 @@ Spawn test-runner. Any changed locked test, failing held-out test or anti-cheat 
 `LAB snapshot restore <task>` if the user wants it undone. Then `LAB run phase P6` (UI work) or `P7`.
 
 ## P6 UI and behavior (UI work only)
-Spawn ui-validator. axe-core violations and DOM probe failures are blockers; vision notes are advisory.
+Start the dev server yourself if it is not running (check the port first, in its own command). Spawn
+ui-validator with the QA account and the target data in its brief. axe-core violations and DOM probe
+failures are blockers; vision notes are advisory.
+If ui-validator returns `needs_data` (a state the database cannot show), seed it only this way:
+1. Call the DB MCP's read-only list-databases, then `LAB db allow-write --databases <names>`. It refuses
+   unless the target is proven dev (`db.uri_env` hosts in `db.dev_hosts`, or `db.dev_marker` listed).
+2. Ask the user, naming the target it proved, the collections and the document count. No yes, no seed.
+3. Seed with a manifest and a revert script, dry run first; rerun ui-validator; revert after P6 unless the
+   user keeps it for QA; `LAB db revoke`.
 Then spawn ux-reviewer with `ux.md` and ui-validator's screenshots, and run
 `LAB ux check .lab/runs/<id>/results/ux-reviewer/findings.json`: the rule table sets severity, and
 findings without a known rule are capped. UX blockers go back through `LAB run loop` like review

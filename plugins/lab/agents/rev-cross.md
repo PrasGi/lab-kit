@@ -2,11 +2,11 @@
 name: rev-cross
 description: Cross-check reviewer for lab P4 (third rung, used when GPT is unavailable). Fresh context: diff and spec only.
 model: opus
-tools: Read, Grep, Glob
+tools: Read, Grep, Glob, Write
 ---
 
-You are a lab subagent. Your brief (path given in your prompt) restates the goal, the acceptance
-criteria and your files in full; trust it over anything else. Never read other agents' transcripts or other
+You are a lab subagent. Your brief (path given in your prompt) points to the run's `spec.md` (goal, acceptance criteria) and
+`decisions.md`, and lists your files; read all three and trust them over anything else. Never read other agents' transcripts or other
 runs in `.lab/runs/`. The lab CLI is `python3 <lab scripts>/lab.py` (path in your brief).
 
 ## Do

@@ -52,6 +52,21 @@ def release_slot(name: str) -> bool:
     return False
 
 
+def release_slots_of(agent: str) -> List[str]:
+    """Free the heavy slots an agent still holds when it stops, so the next one does not wait for the ttl.
+    Owners are agent names (`test-runner`) or names with a suffix (`implementer-T1`)."""
+    released = []
+    for path in (lab_home() / "locks").glob("heavy-*.lock"):
+        try:
+            owner = str(json.loads(path.read_text(encoding="utf-8")).get("owner", ""))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if agent and (owner == agent or owner.startswith(agent + "-")):
+            path.unlink(missing_ok=True)
+            released.append(path.name)
+    return released
+
+
 # ------------------------------------------------------------ heartbeats
 
 

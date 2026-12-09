@@ -52,10 +52,11 @@ Claude agents use the aliases `opus` and `sonnet`, so they follow the newest Opu
 Code offers (unless `ANTHROPIC_DEFAULT_OPUS_MODEL` or `ANTHROPIC_DEFAULT_SONNET_MODEL` pins them).
 Opus does the thinking and the real work: impact-analyst, planner, judge, diagnostician, curator,
 reproducer, test-author, implementer, rev-code, rev-security, rev-ui-code, the rev-cross fallback,
-ui-validator, ux-designer, ux-reviewer. Sonnet does the simple, mechanical jobs: explorer, baseline-tests, ds-scanner, test-runner,
+ui-validator (inherits the session's MCP servers, such as a browser and a database), ux-designer, ux-reviewer. Sonnet does the simple, mechanical jobs: explorer, baseline-tests, ds-scanner, test-runner,
 bug-scribe, ux-scanner. rev-cross runs on GPT: `cross_review.model: latest-sol` (the default) picks the
 highest `gpt-<version>-sol` in Codex's model list (`~/.codex/models_cache.json`) at every run; set a model
-id to pin one. `lab.py doctor` shows which model it resolves to.
+id to pin one. `lab.py doctor` shows which model it resolves to. When GPT hits its usage limit, the report says when it is back,
+so you can rerun only `/lab:review --cross` then.
 
 ## Project memory and UX
 
@@ -76,12 +77,14 @@ a finding that cites no rule is at most `medium`, so a model's hunch never start
 
 | Guard | How |
 |---|---|
-| Tests cannot be changed to pass | Hashed at the end of P2, with an escrow copy in `~/.lab`. Hooks deny Edit/Write and shell writes to locked tests and test config from P3 on; P5 re-checks the hashes. |
-| No cheating in code | `lab.py anticheat` scans the diff: fewer or weakened assertions, swallowed or unreachable assertions, mocks of the unit under test, skip/only, early exit, runner or `__eq__` patches, test-environment checks, test inputs hard-coded in source, test config in `pyproject.toml`/`package.json`. |
-| Held-out tests stay hidden | Kept in `.lab/runs/<id>/heldout/`; only test-author and test-runner may read them. |
-| Agents stay in their files | Ownership guard on Edit, Write and shell writes during P3 and P4. |
+| Tests cannot be changed to pass | Hashed at the end of P2, with an escrow copy in `~/.lab` and a copy of each file in the run's `lockbase/`. Hooks deny Edit/Write and shell writes to locked tests and test config from P3 on; P5 re-checks the hashes. |
+| No cheating in code | `lab.py anticheat` scans the diff: fewer or weakened assertions, swallowed or unreachable assertions, mocks of the unit under test, skip/only, early exit, runner or `__eq__` patches, test-environment checks, test inputs hard-coded in source (only literals that are not already in the base code or `contracts.md`; medium), test config in `pyproject.toml`/`package.json`. Locked tests are compared with their lock-time copy, so tests written in P2 do not count as edits. |
+| Held-out tests stay hidden | Kept in `.lab/runs/<id>/heldout/`; only test-author and test-runner may read them. In P5 test-runner runs `lab.py heldout install` (to the folders in `heldout/targets.json`) and `lab.py heldout remove`. |
+| Agents stay in their files | Ownership guard on Edit, Write and shell writes during P3 and P4. Agents other than implementer, test-author and reproducer have Write only for their results: inside the project they may write `.lab/` alone. Implementers write `results/implementer/<task-id>/`. |
 | Agents cannot move the run | Only the main session may lock tests, change phase or tasks, set flags, restore snapshots, ingest incidents or apply lessons; only test-runner marks a task passing. |
 | Lessons stay checked | Agents cannot edit `.claude/lab/memory/`; lessons change only through `lab.py memory apply`, which rejects a lesson whose citations do not exist. |
+| Databases are read-only for agents | Hooks deny MCP database writes (insert, update, delete, drop, `$out`/`$merge` aggregates) for every lab agent. The main session writes only after `lab.py db allow-write` proved the target is dev (`db.uri_env` hosts in `db.dev_hosts`, or `db.dev_marker` listed) and the user agreed; the grant expires. |
+| Reviewer findings are not lost | Reviewers run `lab.py findings check`; `merge-findings` accepts near-misses (`low`, `issue`) and the report lists every dropped finding with its reason. |
 | No git writes, no secrets | Bash guard denies commit, push, reset, stash and broad deletes for lab agents; a secret scan denies writes containing keys. |
 
 ## Develop

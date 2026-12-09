@@ -43,13 +43,20 @@ DEFAULT_CONFIG: JSONDict = {
     "review": {"fix_loops": 2, "fresh_implementer": True},
     "cross_review": {"order": ["orca", "codex", "opus"], "model": "latest-sol", "timeout_seconds": 900},
     "watchdog": {
-        "silent_minutes": {"default": 10, "test-runner": 20, "ui-validator": 20},
+        "silent_minutes": {"default": 5, "test-runner": 20, "ui-validator": 20},
         "repeat_limit": 5,
     },
     "slots": {"heavy": 1, "ttl_minutes": 90},
     "retention": {"runs": 20, "days": 30},
     "memory": {"curate_every": 10, "curate_batch": 20, "per_brief": 8, "retire_after_days": 90},
     "ux": {"enabled": "auto", "no_rule_max": "medium"},
+    "db": {
+        "mcp": ["mongodb", "mongo", "postgres", "postgresql", "mysql", "sqlite", "supabase", "redis"],
+        "uri_env": None,
+        "dev_hosts": [],
+        "dev_marker": None,
+        "grant_minutes": 30,
+    },
 }
 
 # Shared, committed knowledge (lessons, UX layers) lives here, beside .claude/settings.json.

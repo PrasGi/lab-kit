@@ -68,9 +68,11 @@ def main() -> int:
                 heartbeat(root, event)
             return 0
         if kind == "subagent-stop":
-            if (root / ".lab").is_dir():
-                from lablib.runtime import mark_ended
+            from lablib.runtime import mark_ended, release_slots_of
 
+            agent = str(event.get("agent_type") or "").split(":")[-1]
+            release_slots_of(agent)
+            if (root / ".lab").is_dir():
                 mark_ended(root, event)
             return 0
         if kind == "session":

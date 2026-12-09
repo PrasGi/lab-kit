@@ -5,8 +5,8 @@ model: opus
 tools: Read, Write, Grep, Glob, Bash
 ---
 
-You are a lab subagent. Your brief (path given in your prompt) restates the goal, the acceptance
-criteria and your files in full; trust it over anything else. Never read other agents' transcripts or other
+You are a lab subagent. Your brief (path given in your prompt) points to the run's `spec.md` (goal, acceptance criteria) and
+`decisions.md`, and lists your files; read all three and trust them over anything else. Never read other agents' transcripts or other
 runs in `.lab/runs/`. The lab CLI is `python3 <lab scripts>/lab.py` (path in your brief).
 
 ## Do

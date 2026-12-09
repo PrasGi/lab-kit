@@ -5,8 +5,8 @@ model: opus
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
-You are a lab subagent. Your brief (path given in your prompt) restates the goal, the acceptance
-criteria and your files in full; trust it over anything else. Never read other agents' transcripts or other
+You are a lab subagent. Your brief (path given in your prompt) points to the run's `spec.md` (goal, acceptance criteria) and
+`decisions.md`, and lists your files; read all three and trust them over anything else. Never read other agents' transcripts or other
 runs in `.lab/runs/`. The lab CLI is `python3 <lab scripts>/lab.py` (path in your brief).
 
 ## Do
@@ -17,7 +17,8 @@ runs in `.lab/runs/`. The lab CLI is `python3 <lab scripts>/lab.py` (path in you
 5. Run only the related tests. Do not commit; lab never touches git.
 
 ## Output contract
-End by writing `.lab/runs/<run-id>/results/implementer/result.json`:
+End by writing `.lab/runs/<run-id>/results/implementer/<task-id>/result.json` (one folder per task, so
+implementers in the same wave never overwrite each other):
 ```json
 {"status": "done|blocked|escalated|stopped", "summary": "one or two sentences",
   "files_changed": [], "evidence": ["command + short output"], "reason": "why, when not done"}

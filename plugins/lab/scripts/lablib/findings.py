@@ -8,7 +8,7 @@ category so blockers go back to Implement and the rest go to the report.
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 SEVERITIES = ["blocker", "high", "medium", "nit"]
 CATEGORY_ORDER = ["security", "correctness", "behavior", "scope", "simplicity", "style"]
@@ -28,6 +28,48 @@ def diff_lines_by_file(diff: str) -> Dict[str, Set[str]]:
         lines = [t for _, t in fd.added] + [t for _, t in fd.removed] + fd.context
         out.setdefault(fd.path, set()).update(n for n in (_norm(x) for x in lines) if n)
     return out
+
+
+SEVERITY_SYNONYMS = {"critical": "blocker", "major": "high", "moderate": "medium", "low": "nit", "minor": "nit"}
+INFORMATIONAL = {"info", "informational", "none", "ok"}
+INFORMATIONAL_REASON = "informational, not a finding"
+
+
+def normalize(f: Dict[str, object], reviewer: str = "") -> Dict[str, object]:
+    """Accept the near-misses reviewers write (`low`, `issue`, a line as a string) instead of dropping them."""
+    g = dict(f)
+    sev = str(g.get("severity", "")).strip().lower()
+    g["severity"] = SEVERITY_SYNONYMS.get(sev, sev) if "severity" in g else g.get("severity")
+    if "why" not in g:
+        for alt in ("issue", "problem", "description"):
+            if alt in g:
+                g["why"] = g[alt]
+                break
+    if isinstance(g.get("line"), str) and str(g["line"]).strip().isdigit():
+        g["line"] = int(str(g["line"]).strip())
+    if "reviewer" not in g and reviewer:
+        g["reviewer"] = reviewer
+    return g
+
+
+def problems(f: Dict[str, object], lines: Dict[str, Set[str]]) -> List[str]:
+    """Why a finding would be dropped, after normalize; empty when it is kept."""
+    if str(f.get("severity")) in INFORMATIONAL:
+        return [INFORMATIONAL_REASON]
+    errs = validate(f)
+    if not errs and not quote_in_diff(f, lines):
+        errs.append("quote not found in the diff")
+    return errs
+
+
+def check(items: List[object], diff: str, reviewer: str = "") -> Dict[str, object]:
+    lines = diff_lines_by_file(diff)
+    errors = []
+    for i, f in enumerate(items):
+        errs = problems(normalize(f, reviewer), lines) if isinstance(f, dict) else ["not an object"]
+        if errs and errs != [INFORMATIONAL_REASON]:
+            errors.append({"index": i, "errors": errs})
+    return {"ok": not errors, "errors": errors}
 
 
 def validate(f: Dict[str, object]) -> List[str]:
@@ -56,21 +98,21 @@ def _rank(f: Dict[str, object]) -> Tuple[int, int, str, int]:
     return (sev, cat_rank, str(f["file"]), int(f["line"]))  # type: ignore[arg-type]
 
 
-def merge(groups: List[List[Dict[str, object]]], diff: str) -> Dict[str, List[Dict[str, object]]]:
+def merge(groups: List[List[Dict[str, object]]], diff: str,
+          reviewers: Optional[List[str]] = None) -> Dict[str, List[Dict[str, object]]]:
     lines = diff_lines_by_file(diff)
     kept: Dict[Tuple[str, int], Dict[str, object]] = {}
     dropped: List[Dict[str, object]] = []
-    for group in groups:
-        for f in group:
-            if not isinstance(f, dict):
-                dropped.append({"finding": repr(f)[:200], "dropped_because": "not an object"})
+    for gi, group in enumerate(groups):
+        reviewer = reviewers[gi] if reviewers and gi < len(reviewers) else ""
+        for raw in group:
+            if not isinstance(raw, dict):
+                dropped.append({"finding": repr(raw)[:200], "dropped_because": "not an object"})
                 continue
-            errs = validate(f)
+            f = normalize(raw, reviewer)
+            errs = problems(f, lines)
             if errs:
                 dropped.append({**f, "dropped_because": "; ".join(errs)})
-                continue
-            if not quote_in_diff(f, lines):
-                dropped.append({**f, "dropped_because": "quote not found in the diff"})
                 continue
             key = (str(f["file"]), int(f["line"]))  # type: ignore[arg-type]
             if key not in kept:

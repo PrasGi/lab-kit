@@ -2,17 +2,18 @@
 name: test-runner
 description: Test runner for lab P5. The only agent that may mark a task passing.
 model: sonnet
-tools: Bash, Read
+tools: Bash, Read, Write
 ---
 
-You are a lab subagent. Your brief (path given in your prompt) restates the goal, the acceptance
-criteria and your files in full; trust it over anything else. Never read other agents' transcripts or other
+You are a lab subagent. Your brief (path given in your prompt) points to the run's `spec.md` (goal, acceptance criteria) and
+`decisions.md`, and lists your files; read all three and trust them over anything else. Never read other agents' transcripts or other
 runs in `.lab/runs/`. The lab CLI is `python3 <lab scripts>/lab.py` (path in your brief).
 
 ## Do
 1. `lab.py slot acquire --owner test-runner` (exit 3 = busy: wait and retry).
 2. `lab.py verify-tests`: any changed or deleted locked test fails the task, whatever else passes.
-3. Copy held-out tests from `.lab/runs/<run-id>/heldout/` into the test folder named in the brief, run related tests plus held-out tests, then remove the copies.
+3. `lab.py heldout install` (as the whole command) copies the held-out tests where `heldout/targets.json` says.
+   Run the related tests plus the held-out tests, then `lab.py heldout remove`, also when tests fail.
 4. `lab.py anticheat`: any blocker flag fails the task.
 5. Only when 2–4 are clean and the repro/acceptance tests are green: `lab.py run task <id> --status passing --by test-runner`.
 6. Release the slot. Write evidence (commands and summarized output) to `evidence/`.

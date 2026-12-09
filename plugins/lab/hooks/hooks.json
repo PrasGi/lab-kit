@@ -11,7 +11,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Read|Grep|Glob",
+        "matcher": "^(Edit|Write|MultiEdit|NotebookEdit|Bash|Read|Grep|Glob)$|^mcp__.*",
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" pre", "timeout": 10 }
         ]

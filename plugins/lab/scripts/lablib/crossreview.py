@@ -26,6 +26,26 @@ LIMIT_RE = re.compile(
     re.I,
 )
 RESET_RE = re.compile(r"try again (?:in|after)\s+(\d+)\s*(second|minute|hour)s?", re.I)
+RESET_AT_RE = re.compile(
+    r"try again at\s+([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4}),?\s+(\d{1,2}):(\d{2})\s*([AP]M)?",
+    re.I,
+)
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+def _reset_at(output: str) -> Optional[float]:
+    """An absolute reset time, as Codex prints it ("try again at Dec 10th, 2026 3:15 PM"), in local time."""
+    m = RESET_AT_RE.search(output)
+    if not m or m.group(1).lower() not in MONTHS:
+        return None
+    hour, minute = int(m.group(4)), int(m.group(5))
+    ampm = (m.group(6) or "").upper()
+    if ampm == "PM" and hour < 12:
+        hour += 12
+    if ampm == "AM" and hour == 12:
+        hour = 0
+    month = MONTHS.index(m.group(1).lower()) + 1
+    return time.mktime((int(m.group(3)), month, int(m.group(2)), hour, minute, 0, 0, 0, -1))
 
 
 LATEST_PREFIX = "latest-"
@@ -129,6 +149,9 @@ def record_limit(output: str, now: Optional[float] = None) -> float:
         n, unit = int(m.group(1)), m.group(2).lower()
         wait = n * {"second": 1, "minute": 60, "hour": 3600}[unit]
     until = now + wait
+    absolute = _reset_at(output)
+    if absolute and absolute > now:
+        until = absolute
     _limits_path().write_text(json.dumps({"gpt_reset_at": until}), encoding="utf-8")
     return until
 
@@ -262,7 +285,12 @@ def run_orca(root: Path, prompt: str, out_dir: Path, model: Optional[str], timeo
     except (OSError, subprocess.TimeoutExpired) as exc:
         return RungResult("orca", False, f"launch failed: {exc}")
     if proc.returncode != 0:
-        return RungResult("orca", False, f"worker-start exited {proc.returncode}: {(proc.stderr or '')[:200]}")
+        said = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
+        (out_dir / "orca.log").write_text(said, encoding="utf-8")
+        if hit_limit(said):
+            record_limit(said)
+            return RungResult("orca", False, "GPT usage limit hit when starting the worker")
+        return RungResult("orca", False, f"worker-start exited {proc.returncode}: {said[:300] or 'no output'}")
     deadline = time.time() + timeout
     while time.time() < deadline and not target.exists():
         sleep(5)

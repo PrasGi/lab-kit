@@ -306,8 +306,10 @@ def scan(
     locked: Optional[Iterable[str]] = None,
     test_sources: Optional[Iterable[str]] = None,
     test_patterns: Optional[List[str]] = None,
+    known_text: str = "",
 ) -> List[Dict[str, object]]:
-    """Return flags as dicts. locked: paths under the test lock."""
+    """Return flags as dicts. locked: paths under the test lock. known_text: the base code of the
+    changed files and the run's contracts; a test literal found there is domain, not a planted input."""
     pats = test_patterns or TESTISH
     locked_set = set(locked or [])
     srcs = list(test_sources or [])
@@ -359,9 +361,9 @@ def scan(
             if not is_test and TEST_ENV_RE.search(text):
                 flags.append(Flag("test-environment-check", fd.path, no, text.strip()))
             if not is_test and lits and BRANCH_RE.search(text):
-                hits = [lit for lit in lits if lit in text]
+                hits = [lit for lit in lits if lit in text and lit not in known_text]
                 if hits:
-                    flags.append(Flag("hard-coded-test-input", fd.path, no, text.strip(), "high"))
+                    flags.append(Flag("hard-coded-test-input", fd.path, no, text.strip(), "medium"))
     return [asdict(f) for f in flags]
 
 

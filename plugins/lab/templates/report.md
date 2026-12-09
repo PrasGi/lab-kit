@@ -16,7 +16,8 @@ Run <run-id> · lane <lane> · outcome <done|blocked|escalated|stopped>
 - Test lock: <ok | changed files>
 - Anti-cheat scan: <no flags | flags>
 - Review: <blockers fixed / remaining>, loops used <n>/2
-- Cross-family review: ran on <orca|codex|opus>, model <gpt-…-sol and its source, from ladder.json>; skipped rungs and why: <…>
+- Findings dropped at merge: <none | reviewer: reason, one per line>
+- Cross-family review: ran on <orca|codex|opus>, model <gpt-…-sol and its source, from ladder.json>; skipped rungs and why: <…>; GPT back at <gpt_back_at from ladder.json, or "not limited">, rerun with `/lab:review --cross`
 - Security: <scanners run / not installed>
 - UI (if any): axe <violations>, probes <pass/fail>
 - UX (if any): <rule id: finding> per line; findings with no rule marked "no rule"
